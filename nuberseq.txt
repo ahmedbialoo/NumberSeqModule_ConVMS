@@ -4,6 +4,10 @@
 4. 
 internal final class NumberSeqModule_ConVMS extends NumberSeqApplicationModule
 {
+    static NumberSequenceReference numRefTaskHeader()
+    {
+        return NumberSeqReference::findReference(extendedtypenum(Task_HeaderID));
+    }
     public NumberSeqModule numberSeqModule()
     {
         return NumberSeqModule::ConVMSVehicleManagement;
@@ -36,24 +40,11 @@ internal final class NumberSeqModule_ConVMS extends NumberSeqApplicationModule
         datatype.parmSortField(1);
         datatype.addParameterType(NumberSeqParameterType::DataArea,true, false);
         this.create(datatype);
-        // Vehicle service order
-        datatype.parmDatatypeId(extendedTypeNum(ConVMSVehicleServiceId));
-        // Unique key for the identification of service orders.
-        // The key is used when creating new services orders
-        datatype.parmReferenceHelp(literalstr("<Service Id>"));
-        datatype.parmWizardIsContinuous(false);
-        datatype.parmWizardIsManual(NoYes::No);
-        datatype.parmWizardIsChangeDownAllowed(NoYes::No);
-        datatype.parmWizardIsChangeUpAllowed(NoYes::No);
-        datatype.parmWizardHighest(999999);
-        datatype.parmSortField(2);
-        datatype.addParameterType(NumberSeqParameterType::DataArea, true, false);
-        this.create(datatype);
     }
 
 }
 5. copy and past the parameter form
-6. edit the serviceTable as follows
+6. edit the form as follows
 protected NumberSeqFormHandler numberSeqFormHandler( FormRun _formRun, FormDataSource _serviceTableDS)
     {
         if (!numberSeqFormHandler)
