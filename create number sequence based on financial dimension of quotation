@@ -1,0 +1,111 @@
+/// <summary>
+/// Numbers sales quotations per branch: QT-[Branch]-######.
+/// </summary>
+/// <remarks>
+/// Each branch gets its own number sequence, whose code is 'QT-' followed by the Branch dimension value
+/// (e.g. QT-JB, format QT-JB-######), set up in Organization administration > Number sequences.
+/// When the quotation has no Branch, or no sequence exists for its Branch, the standard quotation number is kept.
+/// </remarks>
+[ExtensionOf(tableStr(SalesQuotationTable))]
+final class SalesQuotationTable_TMK_Customizations_Extension
+{
+    public void insert(boolean _skipMarkup)
+    {
+        this.tmkSetBranchQuotationId();
+
+        next insert(_skipMarkup);
+    }
+
+    /// <summary>
+    /// Replaces the quotation number with the next number of the quotation's branch sequence, if one is set up.
+    /// </summary>
+    private void tmkSetBranchQuotationId()
+    {
+        DimensionAttribute  dimensionAttribute;
+        DimensionValue      branch;
+        NumberSequenceTable numberSequenceTable;
+        NumberSeq           numberSeq;
+        QuotationIdBase     newQuotationId;
+
+        if (!this.DefaultDimension)
+        {
+            return;
+        }
+
+        dimensionAttribute = DimensionAttribute::findByName('Branch');
+        if (!dimensionAttribute)
+        {
+            return;
+        }
+
+        branch = DimensionAttributeValueSetStorage::find(this.DefaultDimension).getDisplayValueByDimensionAttribute(dimensionAttribute.RecId);
+        if (!branch)
+        {
+            return;
+        }
+
+        numberSequenceTable = SalesQuotationTable::tmkFindBranchNumberSequence(branch);
+        if (!numberSequenceTable.RecId)
+        {
+            warning(strFmt("No number sequence %1 is set up for branch %2. The standard quotation number %3 is used.",
+                SalesQuotationTable::tmkBranchNumberSequenceCode(branch), branch, this.QuotationId));
+            return;
+        }
+
+        // Decide later: a continuous sequence cannot hand out a number inside the insert transaction otherwise
+        // (the draw fails silently and returns number 0, e.g. QT-JB-000000)
+        numberSeq       = NumberSeq::newGetNumFromId(numberSequenceTable.RecId, true);
+        newQuotationId  = numberSeq.num();
+
+        if (!newQuotationId || SalesQuotationTable::tmkNumberValue(newQuotationId, numberSequenceTable) == 0)
+        {
+            numberSeq.abort();
+            throw error(strFmt("No quotation number could be drawn from number sequence %1.", numberSequenceTable.NumberSequence));
+        }
+
+        if (SalesQuotationTable::exist(newQuotationId))
+        {
+            numberSeq.abort();
+            // Quotation number '%1' is already in use.
+            throw error(strFmt("@SYS84529", newQuotationId));
+        }
+
+        this.QuotationId = newQuotationId;
+        numberSeq.used();
+    }
+
+    /// <summary>
+    /// Finds the quotation number sequence of a branch: company-scoped first, then shared.
+    /// </summary>
+    private static NumberSequenceTable tmkFindBranchNumberSequence(DimensionValue _branch)
+    {
+        NumberSequenceCode  code = SalesQuotationTable::tmkBranchNumberSequenceCode(_branch);
+        NumberSequenceTable numberSequenceTable;
+
+        numberSequenceTable = NumberSequenceTable::findByNaturalKey(code, NumberSeqScopeFactory::createDataAreaScope().getId());
+
+        if (!numberSequenceTable.RecId)
+        {
+            numberSequenceTable = NumberSequenceTable::findByNaturalKey(code, NumberSeqScopeFactory::createDefaultScope().getId());
+        }
+
+        return numberSequenceTable;
+    }
+
+    /// <summary>
+    /// Number sequence code of a branch's quotation numbers, e.g. QT-JB.
+    /// </summary>
+    private static NumberSequenceCode tmkBranchNumberSequenceCode(DimensionValue _branch)
+    {
+        return 'QT-' + _branch;
+    }
+
+    /// <summary>
+    /// Numeric part of a number drawn from a sequence, e.g. 1 for QT-JB-000001.
+    /// </summary>
+    private static int64 tmkNumberValue(Num _num, NumberSequenceTable _numberSequenceTable)
+    {
+        return NumberSeq::numRemoveFormatV2(_num, _numberSequenceTable.Format);
+    }
+
+}
